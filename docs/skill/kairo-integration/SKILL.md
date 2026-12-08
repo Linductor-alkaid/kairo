@@ -1,9 +1,9 @@
 ---
 name: kairo-integration
-description: Integrate the Executor C++20 library into an application. Use when adding asynchronous tasks, initialization and shutdown, results and errors, priority/delayed/periodic work, realtime control, blocking I/O workers, cross-thread communication, or optional CUDA/OpenCL work to an application that depends on Executor.
+description: Integrate the Kairo C++20 library into an application. Use when adding asynchronous tasks, initialization and shutdown, results and errors, priority/delayed/periodic work, realtime control, blocking I/O workers, cross-thread communication, or optional CUDA/OpenCL work to an application that depends on Kairo.
 ---
 
-# Executor Integration
+# Kairo Integration
 
 Use this skill as an application developer. Public headers and the current user guide are authoritative. Load one router and one card only; do not read unrelated cards or implementation sources.
 

@@ -124,13 +124,14 @@ You can also integrate the source tree with `add_subdirectory(path/to/kairo)`. S
 
 | Goal | Documentation |
 | --- | --- |
-| Decide whether Executor fits your project | [What is Executor?](website/en/getting-started/what-is-kairo.md) |
+| Decide whether Kairo fits your project | [What is Kairo?](website/en/getting-started/what-is-kairo.md) |
 | Go from build to a real first task | [Quick start](website/en/quick-start/build.md) |
 | Understand primary types and full contracts | [API reference](docs/API.md) |
 | Add realtime threads and communication | [Realtime and communication](website/en/realtime-and-communication/index.md) |
 | Register and diagnose GPU backends | [GPU execution](website/en/gpu/index.md) |
 | Upgrade from an earlier release | [Migration guide](docs/MIGRATION.md) |
 | Review release changes | [CHANGELOG](CHANGELOG.md) |
+| Find a design, performance, or packaging document | [Docs index](docs/README.md) |
 
 More runnable code is available in [examples](examples/) and [tutorial](examples/tutorial/). For AI-assisted integration, ask the agent to read the [Kairo integration skill](docs/skill/kairo-integration/SKILL.md) first.
 

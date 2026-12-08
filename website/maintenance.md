@@ -1,6 +1,6 @@
 ---
 title: 内容维护
-description: Executor 使用手册的事实源、核对节奏、反馈入口与内容成熟度说明。
+description: Kairo 使用手册的事实源、核对节奏、反馈入口与内容成熟度说明。
 sidebar: false
 aside: false
 ---

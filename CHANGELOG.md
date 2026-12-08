@@ -1046,7 +1046,7 @@ failure 体系。
   P2 小节归因实验与后续条目）。新增 `test_object_pool_lockfree_stress`
   （多生产者锤击 + RT 延迟分布 + 空闲 CPU 守护 + 驻停唤醒守护）。设计
   推导与基准全表见
-  `docs/todolists/performance_audit_2026-09_plan.md` 阶段 P2 小节。
+  `docs/archive/todolists/performance_audit_2026-09_plan.md` 阶段 P2 小节。
 - **线程池提交热路径重构（性能审查 PA-1/2/3/4、PA-9/13/17，2026-09 收敛计划
   阶段 P1）**：worker 空闲驻停从「全局 `mutex_` + `condition_` 重谓词（谓词内做
   steal/dequeue，含堆分配与排序）」改为 32 位驻停代次计数 + C++20
@@ -1065,7 +1065,7 @@ failure 体系。
   3-5x 改善。新增 `benchmark_thread_pool_hotpath`（多生产者争用吞吐 +
   wake-to-exec 延迟分布）。设计说明（32 位 futex 前置条件、代次采样时机、
   接力唤醒与退出守门的推导）见
-  `docs/todolists/performance_audit_2026-09_plan.md` 阶段 P1 小节。
+  `docs/archive/todolists/performance_audit_2026-09_plan.md` 阶段 P1 小节。
 
 ### 修复与改进
 
@@ -1476,11 +1476,11 @@ Android 适配一期：核心库可在 NDK 工具链下以 CPU-only 配置交叉
 - 延迟 p99 降低 **55%**（0.22μs → 0.10μs）
 - 提交吞吐量略有波动，整体保持稳定
 
-详细优化记录和性能测试结果参见 [docs/optimization/PERFORMANCE_OPTIMIZATION.md](docs/optimization/PERFORMANCE_OPTIMIZATION.md)。
+详细优化记录和性能测试结果参见 [docs/archive/optimization/PERFORMANCE_OPTIMIZATION.md](docs/archive/optimization/PERFORMANCE_OPTIMIZATION.md)。
 
 ---
 
-## [0.1.0] - 2025-01-24
+## [0.1.0] - 2026-01-24
 
 ### 新增
 

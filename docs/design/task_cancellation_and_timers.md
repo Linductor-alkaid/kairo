@@ -6,7 +6,7 @@
 
 ## 1. 文档状态
 
-- 状态：C0 设计提案，先行评审
+- 状态：已交付——C1 任务级协作取消与 T1 定时句柄随 v0.5.0 发布；本文保留为设计快照
 - 输入：[客户端反馈缺口收敛计划](../archive/todolists/client_feedback_update_plan.md)、
   `include/executor/stop_token.hpp`、`Executor` facade 当前任务图和定时器实现
 - 目标阶段：C1（任务级协作取消）和 T1（通用定时句柄）

@@ -124,13 +124,14 @@ target_link_libraries(myapp PRIVATE kairo::executor)
 
 | 目标 | 文档 |
 | --- | --- |
-| 判断 Executor 是否适合项目 | [Kairo 是什么](website/zh/getting-started/what-is-kairo.md) |
+| 判断 Kairo 是否适合项目 | [Kairo 是什么](website/zh/getting-started/what-is-kairo.md) |
 | 从构建到第一个真实任务 | [快速开始](website/zh/quick-start/build.md) |
 | 理解主要类型和完整契约 | [API 文档](docs/API.md) |
 | 接入实时线程和通信组件 | [实时与通信](website/zh/realtime-and-communication/index.md) |
 | 注册并诊断 GPU 后端 | [GPU 执行](website/zh/gpu/index.md) |
 | 从旧版本升级 | [迁移指南](docs/MIGRATION.md) |
 | 查看版本变化 | [CHANGELOG](CHANGELOG.md) |
+| 查找设计、性能或打包文档 | [文档索引](docs/README.md) |
 
 更多可运行代码见 [examples](examples/) 和 [tutorial](examples/tutorial/)。使用 AI 辅助接入时，可让 agent 先读取 [Kairo integration skill](docs/skill/kairo-integration/SKILL.md)。
 

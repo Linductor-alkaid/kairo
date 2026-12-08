@@ -1,4 +1,4 @@
-# Executor Maintainer Knowledge Map
+# Kairo Maintainer Knowledge Map
 
 ## Purpose
 

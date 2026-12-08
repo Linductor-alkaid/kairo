@@ -1,11 +1,11 @@
 ---
 name: kairo-maintainer
-description: Maintain the Executor C++20 library with a source-first map of its public contracts, execution paths, concurrency invariants, tests, and documentation. Use when exploring this repository, choosing an Executor capability for a feature, changing public or internal behavior, debugging a lifecycle/concurrency issue, adding tests, or updating maintainer documentation.
+description: Maintain the Kairo C++20 library with a source-first map of its public contracts, execution paths, concurrency invariants, tests, and documentation. Use when exploring this repository, choosing a Kairo capability for a feature, changing public or internal behavior, debugging a lifecycle/concurrency issue, adding tests, or updating maintainer documentation.
 ---
 
-# Executor Maintainer
+# Kairo Maintainer
 
-Use this repository-local skill before changing Executor behavior. It is a navigator, not a frozen API copy: declarations, implementation, and tests remain authoritative.
+Use this repository-local skill before changing Kairo behavior. It is a navigator, not a frozen API copy: declarations, implementation, and tests remain authoritative.
 
 ## Startup
 

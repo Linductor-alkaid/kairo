@@ -1,6 +1,6 @@
 # OpenCL 测试环境搭建指南
 
-本文档说明如何搭建 OpenCL 测试环境，以便测试 executor 项目的 OpenCL 执行器功能。
+本文档说明如何搭建 OpenCL 测试环境，以便测试 kairo 项目的 OpenCL 执行器功能。
 
 ---
 
@@ -122,12 +122,12 @@ dir C:\Windows\System32\OpenCL.dll
 
 ---
 
-## 3. 构建 executor 项目（启用 OpenCL）
+## 3. 构建 kairo 项目（启用 OpenCL）
 
 ### 3.1 配置构建
 
 ```bash
-cd executor
+cd kairo
 mkdir build && cd build
 
 # 启用 OpenCL 支持
@@ -256,11 +256,11 @@ sudo usermod -a -G render $USER
 
 ### 5.4 动态加载失败
 
-**问题**: executor 运行时报告 "OpenCL not available"
+**问题**: kairo 运行时报告 "OpenCL not available"
 
 **解决方案**:
 
-executor 使用动态加载，会自动搜索以下路径：
+kairo 使用动态加载，会自动搜索以下路径：
 
 **Linux**:
 - `/usr/lib/x86_64-linux-gnu/libOpenCL.so.1`
@@ -338,7 +338,7 @@ clinfo
 
 1. 确保显卡驱动已安装
 2. 检查 `C:\Windows\System32\OpenCL.dll` 存在
-3. 直接构建和运行 executor 项目
+3. 直接构建和运行 kairo 项目
 
 ---
 
@@ -352,7 +352,7 @@ RUN apt-get update && apt-get install -y \
     intel-opencl-icd ocl-icd-libopencl1 \
     opencl-headers clinfo
 
-# 构建 executor
+# 构建 kairo
 COPY . /executor
 WORKDIR /executor/build
 RUN cmake .. -DKAIRO_ENABLE_OPENCL=ON && make -j

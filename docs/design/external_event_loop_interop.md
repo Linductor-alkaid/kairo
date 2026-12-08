@@ -1,19 +1,19 @@
 # 外部事件循环互操作指南（asio strand / io_context）
 
 本指南回答台账 P1-1 的第一步诉求：当应用已经拥有自己的事件循环（典型是 asio 的
-`io_context` + `strand`）时，如何与 executor 正确协作、哪些派发是 executor 看不见的、
+`io_context` + `strand`）时，如何与 Kairo 正确协作、哪些派发是 Kairo 看不见的、
 在"看不见"的边界内应当遵守什么纪律。
 
-- executor 核心库**不依赖 asio** 或任何第三方事件循环；本文只描述互操作模式。
-- 本文不承诺任何未实现的 API。executor 自带的 `SerialExecutionContext` /
+- Kairo 核心库**不依赖 asio** 或任何第三方事件循环；本文只描述互操作模式。
+- 本文不承诺任何未实现的 API。Kairo 自带的 `SerialExecutionContext` /
   `submit_on` 已在 S2 提供，用于不依赖第三方事件循环的 FIFO 派发纳管；直接调用
-  `asio::post(strand, ...)` 仍处于 executor 的可见性盲区。
+  `asio::post(strand, ...)` 仍处于 Kairo 的可见性盲区。
 - 本文所有建议模式都可编译复现：`examples/event_loop_interop.cpp` 是最小可运行
   伴随示例（用互斥量 + 条件变量实现的串行循环等价复现 strand 语义，注册于 CTest）。
 
 ## 1. 现行合规模式：事件循环托管为 Blocking I/O worker
 
-executor 提供的托管入口是 `Executor::start_worker()`（`IBlockingIoWorker` 契约）。
+Kairo 提供的托管入口是 `Executor::start_worker()`（`IBlockingIoWorker` 契约）。
 把外部事件循环挂进去的正确形态（等价于 heyaki 的 `AsioWorker` 路线）：
 
 ```cpp
@@ -49,7 +49,7 @@ kairo::WorkerHandle worker = executor.start_worker(
 ```
 
 该模式下收益的是**生命周期与诊断**：worker 线程命名、启停顺序、`BlockingIoExecutorStatus`
-（is_running / stop_requested / wakeup_count / stop_reason）都进入 executor 的状态体系，
+（is_running / stop_requested / wakeup_count / stop_reason）都进入 Kairo 的状态体系，
 `Executor::get_snapshot()` 能看到该后端。asio 的定时器与回调仍由 asio 自己调度——
 这不是缺陷，是边界（见 §3）。
 
@@ -76,12 +76,12 @@ strand 上访问。
 
 **必须认清的盲区**：`asio::post(strand, ...` 之后的派发
 
-- 不经过 executor 的任何提交路径：没有 admission 判断、没有排队计数；
+- 不经过 Kairo 的任何提交路径：没有 admission 判断、没有排队计数；
 - 不进入 `TaskStatistics` / in-flight 诊断：快照里看不到这些在途回调；
 - 不进入 facade 失败事件体系：回调里抛出的异常由 asio 吞掉或终止 io_context，
-  executor 的 `ExecutorFailureStatus` 对此一无所知。
+  Kairo 的 `ExecutorFailureStatus` 对此一无所知。
 
-这不是使用错误，而是**当前边界**：executor 的可见性止于它自己接受的提交。
+这不是使用错误，而是**当前边界**：Kairo 的可见性止于它自己接受的提交。
 
 ## 3. 盲区内的纪律
 
@@ -92,12 +92,12 @@ strand 上访问。
 2. **延续自捕获异常**：盲区里没有人替你记录失败。延续内部 `try/catch` 并把错误
    写入应用自己的错误通道（或 `LatestMailbox` 的错误槽）。
 3. **不用盲区派发承载关键路径**：需要 admission、背压或失败计量的工作必须留在
-   executor 提交路径上（`submit*` / `dispatch_auto`），只把轻量延续放到 strand。
+   Kairo 提交路径上（`submit*` / `dispatch_auto`），只把轻量延续放到 strand。
 4. **收尾用 PhaseGate，不用 sleep 轮询**：strand 完成批次后 `advance_to(phase)`，
    等待方 `wait_for(phase, timeout)`（无锁、可超时、可关闭）。
 5. **strand 上的阻塞调用自己负责可中断**：需要打断的等待用 asio 定时器/取消，
-   或改写为 executor 协作取消（`submit_cancellable` + StopToken，见 `docs/API.md`）。
-   executor 的取消不会跨进 asio 的内部等待。
+   或改写为 Kairo 协作取消（`submit_cancellable` + StopToken，见 `docs/API.md`）。
+   Kairo 的取消不会跨进 asio 的内部等待。
 
 ## 4. 收尾同步：PhaseGate 模式
 
@@ -128,7 +128,7 @@ C1/T1 已提供的能力（`submit_cancellable*`、`TimerHandle`、`ScopedTimerH
   迁移边界见 `docs/MIGRATION.md`。
 
 **不得迁移**的是必须在同一 strand 上执行与销毁的 asio timer（如 node/relay 中
-`asio::steady_timer` 绑定 strand 访问对象的场景）：executor 的 facade 定时器把
+`asio::steady_timer` 绑定 strand 访问对象的场景）：Kairo 的 facade 定时器把
 到期工作派发到默认异步线程池，不保证与任何外部 strand 同上下文执行或销毁。
 该类 timer 在 T2 通过验收前继续由应用侧管理；`SerialExecutionContext` 只负责 FIFO
 任务派发，不改变 facade timer 的到期线程或外部对象销毁上下文。

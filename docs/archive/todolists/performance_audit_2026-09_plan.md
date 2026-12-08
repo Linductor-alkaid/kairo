@@ -1,5 +1,9 @@
 # 性能审查收敛计划（2026-09 全库审查）
 
+> **状态复核（2026-12-08）**：本计划已归档。阶段 D0、P1、P2 已完成；P3 的 PA-18 与
+> P4 的 PA-6、PA-35 已随后续版本修复，原文未勾选，现补勾并附证据。其余未勾项未逐条
+> 复核，文中的 file:line 是 2026-09 审查时的快照，以现行代码为准。
+
 本计划以 2026-09-08 对 master `e0924c4` 的四路并行审查为输入（核心线程池热路径 /
 comm·timer·取消原语 / GPU·监控路径 / 文档同步），把确认属实的问题编号登记为待修复
 条目（PA-xx），并给出分阶段收敛顺序。审查方式为逐行核对源码，每条问题均有 file:line
@@ -271,8 +275,11 @@ splice、CAS 失败指数 PAUSE 退避、每轮重试重读期望值防确定性
 
 ### 任务
 
-- [ ] PA-18：timer 等待默认改 condvar/timerfd 驻停，仅在 `__SANITIZE_THREAD__` 下保留
+- [x]  PA-18：timer 等待默认改 condvar/timerfd 驻停，仅在 `__SANITIZE_THREAD__` 下保留
   1ms 分片轮询（gcc-11 libtsan `pthread_cond_clockwait` workaround）。
+  （2026-12-08 补勾：已随 v0.5.3 落地，实施记录见 docs/CODE_REVIEW_2026-09-30.md 的
+  "定时器事件驱动唤醒实施记录"；落地形态与本文设想不同，不做 `__SANITIZE_THREAD__`
+  条件编译，见下方"P3 timer 驻停"风险项）
 - [ ] PA-19：comm 阻塞 wait 族（phase_gate/channel/snapshot_store/double_buffer）加
   指数退避收敛到 `sleep_for(剩余时间分数)`，时钟检查按 N 次自旋一次摊销；评估
   futex 驻停路径。
@@ -303,7 +310,7 @@ splice、CAS 失败指数 PAUSE 退避、每轮重试重读期望值防确定性
 
 ### 任务
 
-- [ ] PA-6：task graph 分片（按 handle hash 分桶锁）或原子依赖计数 + 定向唤醒，
+- [x]  PA-6：task graph 分片（按 handle hash 分桶锁）或原子依赖计数 + 定向唤醒，
   消除全局 `task_graph_mutex_` + `notify_all`。
   （2026-09-22：深化方案转入主清单阶段 21——调度侧唤醒、依赖驱动调度，
   依赖未就绪不入队，设计文档 docs/design/dependency_driven_scheduling.md；
@@ -314,12 +321,16 @@ splice、CAS 失败指数 PAUSE 退避、每轮重试重读期望值防确定性
   每提交图锁获取 2 次（登记 + park 决策各一次，completion 1 次），为常数；
   原"分桶锁"备选不再需要——无 worker 持锁等待，图锁持有时间缩为纯簿记。
   分片如仍有收益由后续基准数据决定，本项主体关闭待该 PR 合入后勾选）
+  （2026-12-08 补勾：PR-3 已随 v0.5.2 发布，`task_graph_cv_` 与 `notify_all` 已退役；
+  是否进一步分片留待基准数据，不作为本项的未完成条件）
 - [ ] PA-15：默认执行器引用改 `std::atomic<std::shared_ptr>` 快照，消除每次提交的
   `default_async_mutex_`/`thread_pool_mutex_` 两跳。
-- [ ] PA-35：TaskMonitor 先查容量/采样再锁；dropped 计数改原子；in-flight 表分片或
+- [x]  PA-35：TaskMonitor 先查容量/采样再锁；dropped 计数改原子；in-flight 表分片或
   按小整型 type id 键化。
   （2026-09-22 进度注记：queued/pending 先查再锁已落地，见 task_monitor.cpp:11-22；
   剩余 dropped 计数原子化与 in-flight 表分片/键化未做）
+  （2026-12-08 补勾：剩余部分已随 v0.7.0 M0 落地——CR-071/CR-163 分片 + 采样门控，
+  in-flight 分片表与 dropped 原子计数见 src/kairo/monitor/task_monitor.cpp）
 - [ ] PA-10：LoadBalancer 负载字段改 per-worker 填充原子，去掉每任务写锁。
 - [x] PA-14：`try_submit_batch` 的 monitor 事件移出全局锁后补记。
   （已随 P1 顺带落地：monitor id 锁前收集、record_task_queued 锁外补记，
@@ -395,9 +406,14 @@ splice、CAS 失败指数 PAUSE 退避、每轮重试重读期望值防确定性
   head 中 tag 每次 release +1，同一 head 值经 release 后不可复现，ABA 窗口
   封闭（tag 环绕需同一竞争窗口内 2³² 次 release，实践不可达）。容量上限
   2³²-2（32 位 index 留 nil 哨兵），构造期拒绝越界。
-- [ ] P3 timer 驻停与 libtsan workaround 的条件编译边界（CI 的 TSAN 任务必须仍走
+- [x]  P3 timer 驻停与 libtsan workaround 的条件编译边界（CI 的 TSAN 任务必须仍走
   分片轮询路径）。
-- [ ] P4 task graph 分片与既有"计数先于 future"不变式（PR #177）的交互评审。
+  → 已随 CR-135 方案 A 落地（v0.5.3）：不需要条件编译边界——调度线程显式
+  `wait_until(system_clock)` 规避 gcc-11 libtsan 的 clockwait 缺口，CI TSAN job 的
+  构建与运行清单已含 `test_timer_handle` 与 `test_timer_thread_lifecycle_race`。
+- [x]  P4 task graph 分片与既有"计数先于 future"不变式（PR #177）的交互评审。
   （2026-09-22：评审入口转入主清单阶段 21 的 dependency-driven scheduling 设计文档；
   parked 任务沿用 admission 槽位与 completion sink 的既有释放时序，评审随设计文档进行）
+  → 评审已随 dependency-driven scheduling 设计完成并随 v0.5.2 交付：设计文档的
+  "有界 admission"一节与 PR 边界约束保持"计数先于 future"的释放时序。
 - [ ] P5 optimizer 去留需要用户反馈（是否有下游依赖其 advisory API）。

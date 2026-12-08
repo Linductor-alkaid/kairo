@@ -355,7 +355,7 @@ resource 拒绝、自定义 IScheduler 注入、以及全量行为回归；0.6.1
 拒绝归一化、高并发 route()、deadline 边界与同时 deadline、
 capability 缺失退化）、结构化决策/指标/反馈断言与调度基准。
 
-## 10. 0.7.1 能力快照缓存（roadmap §3.0.1，开发快照）
+## 10. 0.7.1 能力快照缓存（roadmap §3.0.1，已发布）
 
 ### 10.1 能力快照 TTL 缓存
 
@@ -419,7 +419,7 @@ submit_auto 裸 builder 守卫（submit ≤ 1.05 × bare，实测快约 30%）�
   决策一致性矩阵、纯提交路径（submit）无决策语义与 admission、
   并发 + epoch 扰动下的 hit+miss 守恒。
 
-## 11. 0.7.1 deadline policy（roadmap §3.2，开发快照）
+## 11. 0.7.1 deadline policy（roadmap §3.2，已发布）
 
 在既有的 admit → EDF → miss-observe 链之上，增加 per-task 执行期
 处置策略（`DeadlinePolicy`，`TaskOptions::deadline_policy`，默认
@@ -478,7 +478,7 @@ CancelIfLate 协作完成（不抛异常）→ 下游照常执行；协作退出
   协作完成上游 → 下游正常执行；未错过 tracked 丢弃策略零作用。
 - 指标守恒：每次严格错过恰计一次 missed；dropped 只归 DropIfLate。
 
-## 12. 0.7.1 ResourceLease / 资源预留（roadmap §3.1，开发快照）
+## 12. 0.7.1 ResourceLease / 资源预留（roadmap §3.1，已发布）
 
 闭合 §6.4 记录的 TOCTOU 窗口的 facade 级方案：admission 时从**显式
 声明的静态配额**中真正扣留资源，任务终态归还。
@@ -520,7 +520,7 @@ CancelIfLate 协作完成（不抛异常）→ 下游照常执行；协作退出
   并发超卖结构化拒绝、终态释放矩阵（异常/软超时/丢弃/admission
   拒绝）、tracked 预留与拒绝、多维全或无。
 
-## 13. 0.7.1 任务特征自动推断与执行器自动选择（roadmap §3.0.2/§3.0.3，开发快照）
+## 13. 0.7.1 任务特征自动推断与执行器自动选择（roadmap §3.0.2/§3.0.3，已发布）
 
 ### 13.1 任务特征自动推断（§3.0.2，opt-in）
 
@@ -679,7 +679,7 @@ submit_after(dep, TaskBuilder(fn).priority(p))
 - `scripts/check_docs_drift.sh` 通过
 - MIGRATION.md 0.7.2 节补充语义等价性证明与迁移指南
 
-## 15. 0.7.2 反馈覆盖扩展（roadmap §4.2，开发快照）
+## 15. 0.7.2 反馈覆盖扩展（roadmap §4.2，已发布）
 
 0.6.1 的 measurement contract（§6.3）只覆盖默认异步池。0.7.2 §4.2 把
 执行期反馈扩展到 GPU / lockfree / realtime 三类后端，形态按后端约束

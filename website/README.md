@@ -1,10 +1,10 @@
-# Executor 使用手册网站
+# Kairo 使用手册网站
 
 <p align="center">
   <img src="/kairo-logo.png" width="160" alt="Kairo logo">
 </p>
 
-本目录包含 Executor 的 VitePress 使用手册站点。首发以中文内容为主，路由结构预留 `zh/` 和 `en/` 对称目录。
+本目录包含 Kairo 的 VitePress 使用手册站点。中文页面在 `zh/`，英文镜像在 `en/`，按路由与中文页对应，发布状态见 `translation-status.md`。
 
 ## 要求
 
@@ -42,6 +42,6 @@ npm run docs:check --prefix website
 ## 目录约定
 
 - `.vitepress/`：站点配置、主题和样式。
-- `zh/`：中文页面；首发默认语言。
-- `en/`：后续英文镜像，必须和中文页面共享示例源文件。
+- `zh/`：中文页面；默认语言。
+- `en/`：英文镜像，必须和中文页面共享示例源文件；发布状态见 `translation-status.md`。
 - `decisions.md`：URL、版本和内容事实源的已冻结决策。

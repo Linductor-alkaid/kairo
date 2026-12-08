@@ -6,7 +6,7 @@
 
 ## 1. 文档状态
 
-- 状态：设计提案
+- 状态：主体能力已随 v0.3.1 交付（`ExecutorSnapshot`、`ExecutorLifecycleState`、`Executor::get_snapshot()`）；本文保留为设计快照
 - 范围：`Executor` facade、`ExecutorManager` 及其管理的 CPU、实时、GPU、Blocking I/O 执行器
 - 非目标：本设计不把业务 payload、无限任务历史或通信数据内容纳入 Executor 内部存储
 
