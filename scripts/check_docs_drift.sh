@@ -11,9 +11,12 @@
 #      Executor::instance、HardRealtime 等）；
 #   4. Markdown 相对链接指向不存在的文件。
 #
+# 范围：docs/、README*.md、website/{en,zh}、examples/tutorial/README.md，以及只参与
+# 第 4 项链接检查的 CHANGELOG.md。
 # 豁免：docs/archive/ 整体、带"历史设计快照"横幅的文档、docs/MIGRATION.md
-# （迁移指南的职责就是记录旧名称）。代码目录（include/ src/ tests/
-# examples/）不豁免——旧命名在代码里是编译错误。
+# （迁移指南的职责就是记录旧名称）、CHANGELOG.md 的旧命名（历史条目如实记录
+# 当时的名称）。代码目录（include/ src/ tests/ examples/）不豁免——旧命名在
+# 代码里是编译错误。
 #
 # 用法：scripts/check_docs_drift.sh
 # 退出码：0 = 无漂移；1 = 发现漂移（输出逐条定位）。
@@ -34,7 +37,7 @@ report() {
 is_exempt() {
     local file="$1"
     case "$file" in
-        docs/archive/*|docs/MIGRATION.md) return 0 ;;
+        docs/archive/*|docs/MIGRATION.md|CHANGELOG.md) return 0 ;;
         # 版本迁移页面的职责就是记录旧名称（website 版本对照页）。
         website/*/reference/version-and-migration.md) return 0 ;;
     esac
@@ -56,7 +59,10 @@ done < <(find include src tests examples -type f \( -name '*.hpp' -o -name '*.h'
 
 # ---------------------------------------------------------------- 文档目录
 echo "-- scanning current-layer docs for stale naming / dropped symbols --"
-doc_files=$(find docs README.md README_zh.md -type f -name '*.md' 2>/dev/null; \
+# CHANGELOG.md 的历史条目如实记录当时的名称，豁免旧命名检查，但参与链接检查
+# （其中的文档链接会随文件搬移而失效）；examples/tutorial/README.md 是当前层文档，
+# 两类检查都适用。
+doc_files=$(find docs README.md README_zh.md CHANGELOG.md examples/tutorial/README.md -type f -name '*.md' 2>/dev/null; \
             find website/en website/zh -type f -name '*.md' 2>/dev/null)
 
 for file in $doc_files; do
