@@ -24,6 +24,7 @@ Implement `IBlockingIoWorker::run(std::stop_token)` and `wakeup()`. `wakeup()` m
 - A stop token alone cannot interrupt an arbitrary third-party `read`, `poll`, or SDK call. Make `wakeup()` close/signal the underlying wait or use a bounded transport timeout.
 - `WorkerHandle::started()` reports startup admission, not connection, protocol, or first-message readiness. Use `status()` and application health checks for those states.
 - `request_stop()` wakes without joining; `stop()` requests stop, wakes, and joins. Do not retain worker references after Executor shutdown.
+- Workers run under ordinary scheduling. Set `spec.config.thread_priority` (`1`–`99`, Linux `SCHED_FIFO`) only for an event-driven worker whose work after each wakeup is bounded computation, pinned to a core isolated from higher-priority real-time threads and kept below the periodic control loops. The request is best-effort, so check `status().priority_applied`.
 
 ## Related Guide
 

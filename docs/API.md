@@ -935,7 +935,7 @@ WorkerHandle start_worker(BlockingWorkerSpec spec);
 ```
 
 - `name` 必须在同一 `Executor` 中与 async、RT、GPU 和其他 I/O kairo 名称唯一。
-- `BlockingIoConfig::thread_name` 不可为空；`startup_timeout` 不可为负，`0` 表示不等待 ready。
+- `BlockingIoConfig::thread_name` 不可为空；`startup_timeout` 不可为负，`0` 表示不等待 ready；`thread_priority` 必须在 0–99 之间，越界以 `InvalidConfig` 拒绝。
 - `register_blocking_io_worker` / `start_blocking_io_worker` 以 `InvalidConfig`、`DuplicateName`、`NotFound`、`AlreadyInitialized` 或 `StartFailed` 说明拒绝原因。
 - `stop_blocking_io_worker()` 执行 stop request、`wakeup()` 和 join；不 detach worker。重复停止安全。
 - `Executor::shutdown()` 也会请求停止、唤醒并 join 所有已注册 I/O worker，即使传入 `shutdown(false)`。
@@ -949,9 +949,21 @@ WorkerHandle start_worker(BlockingWorkerSpec spec);
 | `cpu_affinity` | 可选 affinity；空值保持 OS 调度 |
 | `enable_memory_lock` | 默认 `false`；仅在显式请求时尝试进程级 `mlockall`，会影响当前和后续进程映射。锁定通过引用计数租约持有（`ProcessMemoryLockLease`）：worker 停止时释放本执行器的租约，进程内最后一个持有执行器（实时或阻塞 I/O）停止时才调用 `munlockall`，多个执行器并发启停不会互相解除锁定 |
 | `startup_timeout` | 默认 1000 ms；`0` 不等待 ready，正值限制启动等待 |
+| `thread_priority` | 默认 `0`：维持普通调度，不调用任何优先级 API，也不会自动提升（`RealtimeThreadConfig::thread_priority` 的 `0` 表示按周期自适应提升，两者语义不同）。`1`–`99`：worker 线程入口在绑核之后申请 Linux `SCHED_FIFO`；Windows 折算为 `SetThreadPriority` 等级，不等价于实时调度；越界值以 `InvalidConfig` 拒绝。仅用于唤醒后是有界纯计算的 worker，使用前提见下文 |
+| `BlockingIoExecutorStatus::priority_applied` | 请求的 `thread_priority` 是否成功应用；未请求或权限不足（`EPERM`）时为 `false`，worker 仍以普通调度运行，启动不失败。在 `ready` 之前写入，每次 `start()` 先清零 |
+| `BlockingIoExecutorStatus::cpu_affinity_applied` | 请求的 `cpu_affinity` 是否成功应用；未请求或绑定失败时为 `false` |
+| `BlockingIoExecutorStatus::memory_locked` | 请求的 `enable_memory_lock` 是否取得进程级锁租约；未请求或 `mlockall` 失败时为 `false` |
 | `BlockingIoExecutorStatus::ready` | kairo 线程已建立并完成线程属性设置；不表示协议、设备或业务数据已就绪 |
 | `wakeup_count` | kairo 调用 worker `wakeup()` 的累计次数 |
 | `stop_reason` | `Requested`、`WorkerReturned`、`WorkerException` 或 `StartFailed` 等生命周期结果 |
+
+**实时阻塞 worker 的使用前提。** 默认的普通调度适合可能长时间阻塞在 I/O 上的 worker。只有事件驱动（由新数据触发，而非固定相位）、且唤醒后是固定时长纯计算的 worker 才应设置 `thread_priority`；固定周期的工作仍用 `RealtimeThreadExecutor`。开启前必须同时满足：
+
+1. **专核隔离**：用 `cpu_affinity` 把 worker 绑到不与任何更高优先级实时任务共用的核。`SCHED_FIFO` 线程会占住所在核直到它阻塞，期间同核的低优先级线程（包括负责唤醒它的线程）得不到 CPU。
+2. **优先级低于周期控制任务**：否则 worker 每次计算都会抢占主控循环。
+3. **唤醒后的计算时长有确定上界**：worker 内不做无界等待，尽量避免动态分配（可配合 `enable_memory_lock` 与预分配）。
+
+阻塞在 I/O 上时 `SCHED_FIFO` 线程会让出 CPU，这部分是安全的；风险全部来自它醒来之后的运行时间。提权失败不致命，但上线前必须读取 `priority_applied`，而不是只检查启动成功。
 
 运行期协议错误、队列背压、数据年龄和设备安全动作不属于该状态；由使用方的数据面和应用逻辑定义。
 

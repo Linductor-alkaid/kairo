@@ -27,6 +27,34 @@
   `install_headers_smoke` 按 `__GNUC__` 主版本选择 `-std=c++20`/`-std=c++2a`
   拼写。
 - CI：`c-cpp.yml` 编译器矩阵新增 `gcc-9`（ubuntu-22.04）。
+- ABI：`BlockingIoConfig` / `BlockingIoExecutorStatus` 因新增成员而布局
+  变化。源码兼容；链接预编译库的消费者需随版本重新编译。
+
+### 新增
+
+- **阻塞 I/O worker 可选实时调度**（[#230](https://github.com/Linductor-alkaid/kairo/issues/230)）：
+  `BlockingIoConfig` 新增 `thread_priority`，默认 `0` = 维持普通调度（不
+  调用任何优先级 API，也不自动提升——与 `RealtimeThreadConfig::
+  thread_priority` 的 `0`"按周期自适应提升"语义不同）；`1`-`99` 在 worker
+  线程入口绑核之后申请 Linux `SCHED_FIFO`（Windows 折算为
+  `SetThreadPriority` 等级，不等价于实时调度）。
+  `BlockingIoExecutorStatus` 新增 `priority_applied` 上报实际结果（语义
+  对齐 `RealtimeExecutorStatus::priority_applied`）：在 `ready` 之前写入、
+  每次 `start()` 先清零；权限不足时为 `false`，worker 照常以普通调度运行，
+  启动不失败。越界值在注册入口以 `InvalidConfig` 拒绝
+  （`ExecutorManager::create_blocking_io_executor` 返回空）：
+  `util::set_thread_priority` 会把 1-99 之外的值当作 `SCHED_OTHER` + nice，
+  100 被静默降成 nice 19 且返回成功。仅供"事件驱动、唤醒后是有界纯计算"
+  的 worker 使用（专核隔离、优先级低于周期控制任务、唤醒后计算有界），
+  使用前提见 `docs/API.md` §4.5.3。缺省行为与 0.7.4 一致。
+
+### 修复
+
+- `test_blocking_io_executor` 的 unrequested-worker-return 用例存在既有
+  竞态：worker 的 `count_down` 早于执行器写入 `stop_reason`，测试随即
+  `stop()` 时原因会被如实判成 `Requested`（本机 2 核超订 24 份 Debug 构建
+  时约 35% 失败）。改为先等执行器收尾完成再 `stop()`。仅测试改动，库行为
+  不变。
 
 ---
 

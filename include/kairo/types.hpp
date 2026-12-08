@@ -467,6 +467,10 @@ struct BlockingIoExecutorStatus {
     bool is_running = false;
     bool stop_requested = false;
     bool ready = false;
+    // 请求的 thread_priority 是否成功应用；未请求（0）或权限不足（EPERM：
+    // 既无 CAP_SYS_NICE 也无足够的 RLIMIT_RTPRIO）时为 false，worker 仍以
+    // 普通调度运行。语义对齐 RealtimeExecutorStatus::priority_applied。
+    bool priority_applied = false;
     bool cpu_affinity_applied = false;
     bool memory_locked = false;
     uint64_t wakeup_count = 0;

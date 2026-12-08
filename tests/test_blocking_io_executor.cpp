@@ -1,4 +1,5 @@
 #include <atomic>
+#include <chrono>
 #include <condition_variable>
 #include <functional>
 #include <iostream>
@@ -14,6 +15,11 @@
 #define private public
 #include "kairo/blocking_io_executor.hpp"
 #undef private
+#include "kairo/util/thread_utils.hpp"
+
+#if defined(__linux__)
+#include <sched.h>
+#endif
 
 using namespace kairo;
 
@@ -56,6 +62,17 @@ private:
     mutable std::condition_variable cv_;
     std::ptrdiff_t remaining_;
 };
+
+// 有界轮询（约 3 秒）：执行器在 worker 线程上异步完成的收尾对测试可见。
+bool wait_until(const std::function<bool()>& predicate) {
+    for (int i = 0; i < 3000; ++i) {
+        if (predicate()) {
+            return true;
+        }
+        std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    }
+    return predicate();
+}
 
 struct WorkerState {
     Latch entered{1};
@@ -144,6 +161,53 @@ public:
 private:
     std::shared_ptr<Latch> returned_;
 };
+
+// 记录 run() 入口处的调度属性：执行器在调用 worker_->run() 之前完成全部
+// 线程属性设置，所以 run() 开头的读数就是应用结果。
+class SchedulingProbeWorker final : public IBlockingIoWorker {
+public:
+    explicit SchedulingProbeWorker(std::shared_ptr<WorkerState> state)
+        : state_(std::move(state)) {}
+
+    void run(StopToken stop_token) override {
+        priority_readback.store(kairo::util::get_current_thread_priority());
+#if defined(__linux__)
+        policy_readback.store(sched_getscheduler(0));
+#endif
+        state_->entered.count_down();
+        std::unique_lock<std::mutex> lock(state_->mutex);
+        state_->cv.wait(lock, [this, stop_token] {
+            return state_->woken || stop_token.stop_requested();
+        });
+        state_->exited.count_down();
+    }
+
+    void wakeup() noexcept override {
+        {
+            std::lock_guard<std::mutex> lock(state_->mutex);
+            state_->woken = true;
+        }
+        state_->cv.notify_all();
+    }
+
+    std::atomic<int> priority_readback{-1};
+#if defined(__linux__)
+    std::atomic<int> policy_readback{-1};
+#endif
+
+private:
+    std::shared_ptr<WorkerState> state_;
+};
+
+// 独立于被测执行器探测本进程能否申请优先级 80：与用例请求同一数值，
+// RLIMIT_RTPRIO 的上限语义才一致。在一次性线程里探测，成败都随线程结束，
+// 不改测试主线程的调度。
+bool can_request_priority_80() {
+    bool granted = false;
+    std::thread probe([&] { granted = kairo::util::set_current_thread_priority(80); });
+    probe.join();
+    return granted;
+}
 
 BlockingIoConfig valid_config() {
     BlockingIoConfig config;
@@ -349,6 +413,14 @@ bool test_unrequested_worker_return_is_observable() {
     TEST_ASSERT(executor.start_blocking_io_worker("returning"),
                 "returning worker should start");
     returned->wait();
+    // worker 的 count_down 发生在 run() 内部，早于执行器写入 stop_reason：
+    // 此时立刻 stop()，停止请求会赶在收尾之前落地，原因被如实判成
+    // Requested。等执行器收尾完成（running 落下）再 stop，断言的才是
+    // "收尾结果不被后续 stop 覆盖"。
+    TEST_ASSERT(wait_until([&] {
+            return !executor.get_blocking_io_worker_status("returning").is_running;
+        }),
+        "executor should finish its exit bookkeeping after the worker returns");
     executor.stop_blocking_io_worker("returning");
     const auto status = executor.get_blocking_io_worker_status("returning");
     TEST_ASSERT(status.stop_reason == BlockingIoStopReason::WorkerReturned,
@@ -429,6 +501,168 @@ bool test_mixed_executor_shutdown() {
     return true;
 }
 
+bool test_thread_priority_default_keeps_inherited_scheduling() {
+    std::cout << "Testing blocking I/O default scheduling...\n";
+#if defined(__linux__)
+    const int inherited_policy = sched_getscheduler(0);
+#endif
+
+    Executor executor;
+    auto state = std::make_shared<WorkerState>();
+    auto worker = std::make_unique<SchedulingProbeWorker>(state);
+    [[maybe_unused]] auto* probe = worker.get();
+    TEST_ASSERT(executor.register_blocking_io_worker(
+                    "plain_io", valid_config(), std::move(worker)),
+                "worker registration should succeed");
+    TEST_ASSERT(executor.start_blocking_io_worker("plain_io"),
+                "worker start should succeed");
+    state->entered.wait();
+
+    TEST_ASSERT(!executor.get_blocking_io_worker_status("plain_io").priority_applied,
+                "default thread_priority=0 must not report a priority change");
+#if defined(__linux__)
+    TEST_ASSERT(probe->policy_readback.load() == inherited_policy,
+                "default worker must keep the scheduling policy it inherited");
+#endif
+    executor.stop_blocking_io_worker("plain_io");
+    executor.shutdown();
+    return true;
+}
+
+bool test_thread_priority_range_is_validated() {
+    std::cout << "Testing blocking I/O thread_priority validation...\n";
+
+    Executor executor;
+    for (const int out_of_range : {-1, 100}) {
+        auto config = valid_config();
+        config.thread_priority = out_of_range;
+        const auto result = executor.register_blocking_io_worker(
+            "bad_priority", config,
+            std::make_unique<BlockingWorker>(std::make_shared<WorkerState>()));
+        TEST_ASSERT(!result.ok && result.error_code == ExecutorErrorCode::InvalidConfig,
+                    "thread_priority outside 0-99 should fail validation");
+    }
+    // 边界值合法。只注册不启动：99 是系统最高实时优先级，测试里不真申请。
+    for (const int boundary : {1, 99}) {
+        auto config = valid_config();
+        config.thread_priority = boundary;
+        TEST_ASSERT(executor.register_blocking_io_worker(
+                        "boundary_" + std::to_string(boundary), config,
+                        std::make_unique<BlockingWorker>(std::make_shared<WorkerState>())),
+                    "thread_priority 1 and 99 should pass validation");
+    }
+
+    // ExecutorManager 直连入口不经 facade 校验，必须自己拒绝越界值。
+    ExecutorManager manager;
+    auto config = valid_config();
+    config.thread_priority = 100;
+    TEST_ASSERT(manager.create_blocking_io_executor(
+                    "bad_priority", config,
+                    std::make_unique<BlockingWorker>(std::make_shared<WorkerState>())) == nullptr,
+                "ExecutorManager must reject an out-of-range thread_priority");
+    config.thread_priority = 80;
+    TEST_ASSERT(manager.create_blocking_io_executor(
+                    "in_range", config,
+                    std::make_unique<BlockingWorker>(std::make_shared<WorkerState>())) != nullptr,
+                "ExecutorManager must accept a thread_priority within 0-99");
+
+    // 直连构造绕过上面两处入口校验，执行器自己必须守住范围：越界值既不
+    // 提权，也不得落到 util 的 nice 分支把 worker 降成 nice 19。
+#if defined(__linux__)
+    const int inherited_priority = kairo::util::get_current_thread_priority();
+#endif
+    for (const int out_of_range : {-1, 100}) {
+        auto direct_config = valid_config();
+        direct_config.thread_priority = out_of_range;
+        auto state = std::make_shared<WorkerState>();
+        auto worker = std::make_unique<SchedulingProbeWorker>(state);
+        [[maybe_unused]] auto* probe = worker.get();
+        BlockingIoExecutor direct_executor(
+            "direct_bad_priority", direct_config, std::move(worker));
+        TEST_ASSERT(direct_executor.start(),
+                    "an out-of-range priority must not stop a directly built executor from starting");
+        state->entered.wait();
+        TEST_ASSERT(!direct_executor.get_status().priority_applied,
+                    "an out-of-range priority must never be reported as applied");
+#if defined(__linux__)
+        TEST_ASSERT(probe->priority_readback.load() == inherited_priority,
+                    "an out-of-range priority must leave the worker's nice value untouched");
+#endif
+        direct_executor.stop();
+    }
+    executor.shutdown();
+    return true;
+}
+
+bool test_thread_priority_application_matches_capability() {
+    std::cout << "Testing blocking I/O thread_priority application...\n";
+
+    // 能力探测独立于被测执行器，两种环境都有可判定的断言：有权限时
+    // applied 必须为 true 且 worker 线程确实是 SCHED_FIFO 80；无权限
+    //（EPERM）时启动不得失败，applied 必须为 false 且 worker 保持继承的调度。
+    const bool granted = can_request_priority_80();
+    std::cout << "  priority 80 grantable in this environment: "
+              << std::boolalpha << granted << std::noboolalpha << '\n';
+#if defined(__linux__)
+    const int inherited_policy = sched_getscheduler(0);
+#endif
+
+    auto config = valid_config();
+    config.thread_priority = 80;
+    auto state = std::make_shared<WorkerState>();
+    auto worker = std::make_unique<SchedulingProbeWorker>(state);
+    [[maybe_unused]] auto* probe = worker.get();
+    BlockingIoExecutor executor("fifo_io", config, std::move(worker));
+
+    TEST_ASSERT(executor.start(), "a priority request must never make start fail");
+    state->entered.wait();
+    const auto status = executor.get_status();
+    TEST_ASSERT(status.priority_applied == granted,
+                "priority_applied must report whether priority 80 was actually granted");
+#if defined(__linux__)
+    if (granted) {
+        TEST_ASSERT(probe->policy_readback.load() == SCHED_FIFO,
+                    "granted worker must run under SCHED_FIFO");
+        TEST_ASSERT(probe->priority_readback.load() == 80,
+                    "granted worker must read back the requested priority");
+    } else {
+        TEST_ASSERT(probe->policy_readback.load() == inherited_policy,
+                    "denied worker must keep the inherited scheduling policy");
+    }
+#endif
+    executor.stop();
+
+    // 上一轮结果不得带入下一轮：这次让线程创建失败，applied 必须已随
+    // start() 清零，而不是沿用上一轮的成功。
+    executor.thread_factory_ = [](std::function<void(StopToken)>) -> kairo::detail::JThread {
+        throw std::system_error(
+            std::make_error_code(std::errc::resource_unavailable_try_again),
+            "test thread creation failure");
+    };
+    TEST_ASSERT(!executor.start(), "second start should fail when thread creation throws");
+    TEST_ASSERT(!executor.get_status().priority_applied,
+                "a failed start must not report the previous run's priority result");
+    return true;
+}
+
+bool test_thread_priority_stale_flag_is_reset_on_restart() {
+    std::cout << "Testing blocking I/O priority flag reset on restart...\n";
+
+    auto state = std::make_shared<WorkerState>();
+    BlockingIoExecutor executor(
+        "restart_io", valid_config(), std::make_unique<BlockingWorker>(state));
+    // 无权限环境里真实启动永远不会置位，这里直接植入上一轮的 applied=true：
+    // 默认配置的新一轮启动必须先清零，不能把旧结果报给本轮。
+    executor.priority_applied_.store(true);
+
+    TEST_ASSERT(executor.start(), "worker with default priority should start");
+    state->entered.wait();
+    TEST_ASSERT(!executor.get_status().priority_applied,
+                "start() must reset a stale priority_applied before the new run");
+    executor.stop();
+    return true;
+}
+
 } // namespace
 
 int main() {
@@ -443,6 +677,10 @@ int main() {
     ok &= test_shutdown_false_joins_io_worker();
     ok &= test_instance_destructor_joins_io_worker();
     ok &= test_mixed_executor_shutdown();
+    ok &= test_thread_priority_default_keeps_inherited_scheduling();
+    ok &= test_thread_priority_range_is_validated();
+    ok &= test_thread_priority_application_matches_capability();
+    ok &= test_thread_priority_stale_flag_is_reset_on_restart();
     std::cout << (ok ? "All blocking I/O tests PASSED\n" : "Blocking I/O tests FAILED\n");
     return ok ? 0 : 1;
 }

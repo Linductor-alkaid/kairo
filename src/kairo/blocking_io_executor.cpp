@@ -28,6 +28,7 @@ bool BlockingIoExecutor::start() {
 
         stop_requested_.store(false, std::memory_order_release);
         ready_.store(false, std::memory_order_release);
+        priority_applied_.store(false, std::memory_order_release);
         cpu_affinity_applied_.store(false, std::memory_order_release);
         memory_locked_.store(false, std::memory_order_release);
         {
@@ -181,6 +182,7 @@ BlockingIoExecutorStatus BlockingIoExecutor::get_status() const {
     status.is_running = running_.load(std::memory_order_acquire);
     status.stop_requested = stop_requested_.load(std::memory_order_acquire);
     status.ready = ready_.load(std::memory_order_acquire);
+    status.priority_applied = priority_applied_.load(std::memory_order_acquire);
     status.cpu_affinity_applied = cpu_affinity_applied_.load(std::memory_order_acquire);
     status.memory_locked = memory_locked_.load(std::memory_order_acquire);
     status.wakeup_count = wakeup_count_.load(std::memory_order_acquire);
@@ -200,6 +202,15 @@ void BlockingIoExecutor::run(StopToken stop_token) noexcept {
     if (!config_.cpu_affinity.empty()) {
         cpu_affinity_applied_.store(
             util::set_current_thread_affinity(config_.cpu_affinity),
+            std::memory_order_release);
+    }
+    // 显式请求才申请实时调度（0 不调用优先级 API）。放在绑核之后：提升为
+    // FIFO 时线程已在配置的核上。范围在此再守一次：注册入口已拒绝越界值，
+    // 但直连构造不经校验，而越界值落到 util 的 SCHED_OTHER 分支会被静默
+    // 改写成 nice（100 → nice 19）并返回 true，与应用意图相反。
+    if (config_.thread_priority >= 1 && config_.thread_priority <= 99) {
+        priority_applied_.store(
+            util::set_current_thread_priority(config_.thread_priority),
             std::memory_order_release);
     }
     // 引用计数租约：run() 返回（worker 退出、执行器停止）时释放，多个

@@ -65,12 +65,23 @@ struct RealtimeThreadConfig {
  *
  * 用于 LCM、socket、串口或 CAN 等可中断等待循环。该 worker 默认使用普通
  * OS 调度，不会自动申请 SCHED_FIFO；阻塞等待必须由 worker::wakeup() 解除。
+ * 只有"唤醒后是有界纯计算"的 worker 才应显式设置 thread_priority，使用前提
+ * （专核隔离、优先级低于周期控制任务、唤醒后计算时长有确定上界）见
+ * docs/API.md §4.5.3。
  */
 struct BlockingIoConfig {
     std::string thread_name;
     std::vector<int> cpu_affinity;                // 空 = 由 OS 自由调度
     bool enable_memory_lock = false;              // 默认关闭，避免 I/O worker 误占锁定内存
     std::chrono::milliseconds startup_timeout{1000}; // 0 = 不等待 ready，正值为启动上限
+    // 0 = 维持普通调度，不调用任何优先级 API。注意与 RealtimeThreadConfig::
+    // thread_priority 的 0（按周期自适应提升的哨兵）不同：阻塞 worker 没有周期
+    // 可依据，永不自动提升。
+    // 1-99 = worker 线程入口申请 SCHED_FIFO（Linux；Windows 折算为
+    // SetThreadPriority 等级，不等价于实时调度；Android 普通 App 通常 EPERM）。
+    // 可能长时间阻塞在 I/O 上的 worker 保持 0：阻塞本身会让出 CPU，但它
+    // 运行期间同核的低优先级线程得不到 CPU。
+    int thread_priority = 0;
 };
 
 /**

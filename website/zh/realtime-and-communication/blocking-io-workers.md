@@ -44,6 +44,20 @@ blocking worker started=yes, stopped=yes, wakeups=1
 
 `Executor::shutdown()` 对所有已注册 I/O worker 采用同样的 stop/wake/join 规则，包括 `shutdown(false)`。不要 detach worker，也不要在 shutdown 后保留它的引用。
 
+## 为有界的事件驱动工作启用实时调度
+
+阻塞 worker 默认以普通调度运行，这对可能长时间阻塞在 I/O 上的 worker 是正确的选择。只有事件驱动（新数据到达才执行，而非固定相位）、且每次唤醒后的工作是有界计算的 worker，才应设置 `BlockingIoConfig::thread_priority`，例如策略推理的前向计算。固定周期的控制仍应使用专用实时线程。
+
+开启前必须同时满足三个前提：
+
+1. **专核隔离。** 用 `cpu_affinity` 把 worker 绑到不与任何更高优先级实时线程共用的核。`SCHED_FIFO` 线程会占住所在核直到它阻塞，期间同核的低优先级线程（包括负责唤醒它的线程）得不到 CPU。
+2. **优先级低于周期控制循环。** 否则 worker 每次计算都会抢占它们。
+3. **唤醒后的工作有界。** worker 内不做无界等待，避免动态分配：预先分配，并可考虑 `enable_memory_lock`。
+
+阻塞在 I/O 上是安全的，因为 `SCHED_FIFO` 线程等待期间会让出 CPU。风险完全在于它醒来之后运行多久。
+
+`thread_priority` 接受 `0`（默认：普通调度，不发起任何申请，也不会自动提升）或 1–99（以该优先级申请 Linux `SCHED_FIFO`）。范围之外的值以 `InvalidConfig` 拒绝。Windows 上该值映射为 `SetThreadPriority` 等级，只是提示而非实时调度。申请是 best-effort 的：没有 `CAP_SYS_NICE` 或足够的 `RLIMIT_RTPRIO` 时，worker 仍会启动，以普通调度运行。依赖该优先级之前先读取 `WorkerHandle::status()` 中的 `priority_applied`；`start_worker` 成功不代表它已生效。
+
 ## Kairo 不负责的部分
 
 本库刻意不决定消息所有权、队列策略、数据新鲜度、重连、设备安全动作或部署调优。这些由实现 worker 的应用自行定义和验证。
