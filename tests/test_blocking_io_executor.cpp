@@ -1,4 +1,5 @@
 #include <atomic>
+#include <chrono>
 #include <condition_variable>
 #include <functional>
 #include <iostream>
@@ -56,6 +57,17 @@ private:
     mutable std::condition_variable cv_;
     std::ptrdiff_t remaining_;
 };
+
+// 有界轮询（约 3 秒）：执行器在 worker 线程上异步完成的收尾对测试可见。
+bool wait_until(const std::function<bool()>& predicate) {
+    for (int i = 0; i < 3000; ++i) {
+        if (predicate()) {
+            return true;
+        }
+        std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    }
+    return predicate();
+}
 
 struct WorkerState {
     Latch entered{1};
@@ -349,6 +361,14 @@ bool test_unrequested_worker_return_is_observable() {
     TEST_ASSERT(executor.start_blocking_io_worker("returning"),
                 "returning worker should start");
     returned->wait();
+    // worker 的 count_down 发生在 run() 内部，早于执行器写入 stop_reason：
+    // 此时立刻 stop()，停止请求会赶在收尾之前落地，原因被如实判成
+    // Requested。等执行器收尾完成（running 落下）再 stop，断言的才是
+    // "收尾结果不被后续 stop 覆盖"。
+    TEST_ASSERT(wait_until([&] {
+            return !executor.get_blocking_io_worker_status("returning").is_running;
+        }),
+        "executor should finish its exit bookkeeping after the worker returns");
     executor.stop_blocking_io_worker("returning");
     const auto status = executor.get_blocking_io_worker_status("returning");
     TEST_ASSERT(status.stop_reason == BlockingIoStopReason::WorkerReturned,
