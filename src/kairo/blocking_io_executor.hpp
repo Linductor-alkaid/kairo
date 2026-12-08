@@ -61,6 +61,7 @@ private:
     std::atomic<bool> running_{false};
     std::atomic<bool> stop_requested_{false};
     std::atomic<bool> ready_{false};
+    std::atomic<bool> priority_applied_{false};
     std::atomic<bool> cpu_affinity_applied_{false};
     std::atomic<bool> memory_locked_{false};
     std::atomic<uint64_t> wakeup_count_{0};

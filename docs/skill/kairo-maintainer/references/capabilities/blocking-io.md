@@ -21,10 +21,11 @@ Read `src/kairo/blocking_io_executor.*` and manager registration/teardown paths.
 - `WorkerHandle::started()` reports startup admission, not finite work completion.
 - `request_stop()` requires an application-provided `wakeup()` that unblocks the transport promptly; a stop token alone cannot interrupt arbitrary third-party I/O.
 - Check worker status and explicit stop results during shutdown.
+- `BlockingIoConfig::thread_priority` (`0` = ordinary scheduling, `1`–`99` = request Linux `SCHED_FIFO`) is applied on the worker thread after affinity and before `ready`; the outcome is reported as `BlockingIoExecutorStatus::priority_applied`. Out-of-range values are rejected at registration (`validate_blocking_io_config`, `ExecutorManager::create_blocking_io_executor`).
 
 ## Change Safeguards
 
-Retain wakeup-before-join ordering, exception isolation, and no dangling manager access after owner teardown. Validate `tests/test_blocking_io_executor.cpp` and `tests/test_blocking_io_types.cpp`.
+Retain wakeup-before-join ordering, exception isolation, and no dangling manager access after owner teardown. Keep priority application after affinity and before `ready`, and reset `priority_applied_` on every `start()`. Validate `tests/test_blocking_io_executor.cpp` and `tests/test_blocking_io_types.cpp`.
 
 ## Related Material
 

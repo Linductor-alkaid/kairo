@@ -57,6 +57,12 @@ inline ExecutorResult validate_blocking_io_config(const std::string& name,
         return make_failure(ExecutorErrorCode::InvalidConfig,
                             "BlockingIoConfig invalid: startup_timeout must not be negative");
     }
+    // util::set_thread_priority 把 1-99 之外的值都当作 SCHED_OTHER + nice：
+    // 100 会被静默降成 nice 19 且返回成功。越界一律拒绝而不是截断。
+    if (config.thread_priority < 0 || config.thread_priority > 99) {
+        return make_failure(ExecutorErrorCode::InvalidConfig,
+                            "BlockingIoConfig invalid: thread_priority must be within 0-99");
+    }
     if (!worker) {
         return make_failure(ExecutorErrorCode::InvalidConfig,
                             "Blocking I/O worker must not be null");

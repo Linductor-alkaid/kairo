@@ -72,6 +72,8 @@ int main() {
 
 `Auto` 不会为了追求性能而静默选择无锁或实时后端。详细选型见[如何选择提交接口](website/zh/guides/choosing-submit-api.md)。
 
+阻塞 worker 默认以普通调度运行。只有在 worker 是事件驱动、每次唤醒后的工作是有界计算，并且已把它绑到与更高优先级实时线程隔离的核、优先级低于周期控制循环时，才通过 `BlockingIoConfig::thread_priority` 启用实时调度。申请是 best-effort 的，请检查其状态中的 `priority_applied`。详见[阻塞 I/O worker](website/zh/realtime-and-communication/blocking-io-workers.md)。
+
 > **批量性能说明**：`submit_batch()` 与 `submit_batch_no_future()` 可以减少重复提交开销，但项目不承诺固定加速比。基准数据日期为 2026-07-09，结果与环境记录见 [batch_submit_baseline_2026-07-09.json](docs/performance/batch_submit_baseline_2026-07-09.json)。可通过 `cmake --build build --target benchmark_batch_scales benchmark_batch_submit_real benchmark_batch_submit_concurrent -j2` 构建，并依次运行 `./build/tests/benchmark_batch_scales`、`./build/tests/benchmark_batch_submit_real` 和 `./build/tests/benchmark_batch_submit_concurrent` 复现。
 
 ## 跨线程通信

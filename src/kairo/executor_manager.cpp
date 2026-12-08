@@ -406,7 +406,10 @@ std::unique_ptr<IBlockingIoExecutor> ExecutorManager::create_blocking_io_executo
     const std::string& name,
     const BlockingIoConfig& config,
     std::unique_ptr<IBlockingIoWorker> worker) {
-    if (name.empty() || config.thread_name.empty() || !worker) {
+    // thread_priority 的合法范围与 validate_blocking_io_config 一致；本函数
+    // 是公开入口，可能不经 facade 校验直接调用。
+    if (name.empty() || config.thread_name.empty() || !worker ||
+        config.thread_priority < 0 || config.thread_priority > 99) {
         return nullptr;
     }
     try {

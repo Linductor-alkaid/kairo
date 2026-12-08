@@ -44,6 +44,20 @@ blocking worker started=yes, stopped=yes, wakeups=1
 
 `Executor::shutdown()` applies the same stop/wake/join rule to every registered I/O worker, including `shutdown(false)`. Do not detach a worker or retain references to it after shutdown.
 
+## Opt in to real-time scheduling for bounded event-driven work
+
+A blocking worker runs under ordinary scheduling by default. That is the right choice for a worker that may block in I/O for a long time. Set `BlockingIoConfig::thread_priority` only for a worker that is event-driven (it runs when new data arrives, not at a fixed phase) and whose work after each wakeup is a bounded computation, such as a policy-inference forward pass. Fixed-period control still belongs on a dedicated real-time thread.
+
+All three preconditions must hold before you enable it:
+
+1. **Isolate the core.** Pin the worker with `cpu_affinity` to a core shared with no higher-priority real-time thread. A `SCHED_FIFO` thread keeps its core until it blocks, so lower-priority threads on that core, including the thread that wakes it, get no CPU while it runs.
+2. **Stay below the periodic control loops.** Otherwise the worker preempts them for the length of every computation.
+3. **Bound the work after wakeup.** No unbounded waits inside the worker, and avoid dynamic allocation: preallocate, and consider `enable_memory_lock`.
+
+Blocking in I/O is safe, because a `SCHED_FIFO` thread yields the CPU while it waits. The risk is entirely in how long it runs after it wakes up.
+
+`thread_priority` accepts `0` (the default: ordinary scheduling, nothing is requested and nothing is promoted automatically) or 1–99, which requests Linux `SCHED_FIFO` at that priority. Values outside that range are rejected with `InvalidConfig`. On Windows the value maps to a `SetThreadPriority` level, which is a hint rather than real-time scheduling. The request is best-effort: without `CAP_SYS_NICE` or a sufficient `RLIMIT_RTPRIO`, the worker still starts, under ordinary scheduling. Read `priority_applied` from `WorkerHandle::status()` before relying on the priority; a successful `start_worker` does not mean it took effect.
+
 ## What remains outside Kairo
 
 This library deliberately does not decide message ownership, queue policy, data freshness, reconnect behavior, device safety actions, or deployment tuning. Define and test those concerns in the application that implements the worker.

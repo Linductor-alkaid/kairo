@@ -72,6 +72,8 @@ First decide whether the caller needs to observe task completion, queue admissio
 
 `Auto` does not silently select lock-free or realtime backends for performance. See [Choosing a submission API](website/en/guides/choosing-submit-api.md) for detailed guidance.
 
+A blocking worker runs under ordinary scheduling. Opt in with `BlockingIoConfig::thread_priority` only for an event-driven worker whose work after each wakeup is bounded computation, and only when the worker is pinned to a core isolated from higher-priority realtime threads and its priority stays below the periodic control loops. The request is best-effort, so check `priority_applied` in its status. See [Blocking I/O Workers](website/en/realtime-and-communication/blocking-io-workers.md).
+
 > **Batch performance**: `submit_batch()` and `submit_batch_no_future()` can reduce repeated submission overhead, but Kairo does not promise a fixed speedup. The benchmark date is 2026-07-09; results and environment metadata are recorded in [batch_submit_baseline_2026-07-09.json](docs/performance/batch_submit_baseline_2026-07-09.json). Build with `cmake --build build --target benchmark_batch_scales benchmark_batch_submit_real benchmark_batch_submit_concurrent -j2`, then run `./build/tests/benchmark_batch_scales`, `./build/tests/benchmark_batch_submit_real`, and `./build/tests/benchmark_batch_submit_concurrent` to reproduce the measurements.
 
 ## Cross-Thread Communication
