@@ -1,4 +1,4 @@
-# RenderEngine .gitignore
+# kairo .gitignore
 
 # 构建目录
 build/
@@ -91,3 +91,6 @@ third_party/opencv/
 .mimosa/
 .zcode/
 Testing/
+
+# CTest/Dart 自动生成的本机配置（含主机名与绝对路径）
+/DartConfiguration.tcl
